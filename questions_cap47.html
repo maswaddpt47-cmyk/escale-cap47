@@ -55,7 +55,7 @@
 <div class="ok" id="ok"></div>
 </form>
 <section id="rec"><h2>Réponses enregistrées (<span id="nrec">0</span>)</h2>
-<div class="acts"><button type="button" id="copy" class="sec">Copier le bilan</button><button type="button" id="mail" class="sec">Envoyer par mail à Cap 47</button><button type="button" id="word" class="sec">Document Word</button><button type="button" id="csv" class="sec">Exporter en CSV</button><button type="button" id="json" class="sec">Sauvegarde JSON</button><button type="button" id="prt" class="sec">Imprimer</button><button type="button" id="imp" class="sec">Importer une sauvegarde</button><input type="file" id="impf" accept=".csv,.json,text/csv,application/json" hidden><button type="button" id="reset" class="sec">Nouvelle escale</button></div>
+<div class="acts"><button type="button" id="copy" class="sec">Copier le bilan</button><button type="button" id="mail" class="sec">Envoyer par mail à Cap 47</button><button type="button" id="word" class="sec">Document Word</button><button type="button" id="csv" class="sec">Exporter en CSV</button><button type="button" id="json" class="sec">Sauvegarde JSON</button><button type="button" id="prt" class="sec">Imprimer</button><button type="button" id="imp" class="sec">Importer une sauvegarde</button><button type="button" id="rep" class="sec">Remplacer par une sauvegarde</button><input type="file" id="impf" accept=".csv,.json,text/csv,application/json" hidden><button type="button" id="reset" class="sec">Nouvelle escale</button></div>
 <div class="ok" id="bok"></div>
 <ul class="rep" id="lrec"></ul></section>
 </main>
@@ -216,18 +216,22 @@ function wordDoc(title,body){var h='<html xmlns:o="urn:schemas-microsoft-com:off
     return res;
   }
   function impMsg(r){return r.v+' phrase(s)/réponse(s) et '+r.d+' demande(s) ajoutées, '+r.dup+' doublon(s) ignoré(s), '+r.c+' compteur(s) relevé(s).'}
-  $('imp').addEventListener('click',function(){$('impf').click()});
+  var repMode=false;
+  $('imp').addEventListener('click',function(){repMode=false;$('impf').click()});
+  $('rep').addEventListener('click',function(){repMode=true;$('impf').click()});
   $('impf').addEventListener('change',function(){
     var f=this.files[0],inp=this;if(!f)return;
     var rd=new FileReader();
     rd.onload=function(){
       var inc;try{inc=readImport(String(rd.result),f.name)}catch(e){tell("Fichier non reconnu : choisis un CSV ou un JSON exporté depuis ces pages.");return}
-      if(!confirm("Ajouter le contenu de « "+f.name+" » à cet appareil ?\nRien n'est supprimé ni remplacé ; les lignes déjà présentes sont ignorées."))return;
-      var S=getS();if(!Array.isArray(S.v))S.v=[];if(!Array.isArray(S.d))S.d=[];if(!S.c||typeof S.c!=='object')S.c={};
+      var rep=repMode;repMode=false;
+      if(!confirm(rep?"REMPLACER toutes les réponses, demandes et compteurs de cet appareil par le contenu de « "+f.name+" » ?\nLes données actuelles seront effacées. Exporte d'abord une sauvegarde JSON si tu veux les garder."
+        :"Ajouter le contenu de « "+f.name+" » à cet appareil ?\nRien n'est supprimé ni remplacé ; les lignes déjà présentes sont ignorées."))return;
+      var S=getS();if(rep){S.v=[];S.d=[];S.c={};S.ech=1}if(!Array.isArray(S.v))S.v=[];if(!Array.isArray(S.d))S.d=[];if(!S.c||typeof S.c!=='object')S.c={};
       S.ech=parseInt(S.ech,10)>0?parseInt(S.ech,10):1;S.date=S.date||'';S.lieu=S.lieu||'';S.poste=S.poste||'';
       var r=mergeImport(S,inc);
       try{localStorage.setItem(KEY,JSON.stringify(S))}catch(x){tell('Sauvegarde impossible dans ce navigateur.');return}
-      $('po').value=String(S.poste||'');showEch();showRec();tell(impMsg(r));
+      $('po').value=String(S.poste||'');showEch();showRec();tell(rep?'Données remplacées : '+impMsg(r):impMsg(r));
     };
     rd.readAsText(f);inp.value='';
   });
