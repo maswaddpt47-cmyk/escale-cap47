@@ -111,6 +111,7 @@
     <button id="word" class="sec">Document Word</button>
     <button id="csv" class="sec">Exporter en CSV</button>
     <button id="json" class="sec">Sauvegarde JSON</button>
+    <button id="imp" class="sec">Importer une sauvegarde</button><input type="file" id="impf" accept=".csv,.json,text/csv,application/json" hidden>
     <button id="reset" class="sec">Nouvelle escale</button>
   </div>
   <div class="ok" id="bok"></div>
@@ -253,6 +254,78 @@ function wordDoc(title,body){var h='<html xmlns:o="urn:schemas-microsoft-com:off
     b+='<h2>Phrases marquantes ('+S.v.length+')</h2>'+(S.v.length?'<table><tr><th>Éch.</th><th>Phrase</th><th>Commune</th><th>Âge</th><th>Thème</th><th>Fil rouge</th></tr>'+S.v.map(function(r){return '<tr><td>'+esc(r.ech||'')+'</td><td>'+esc(r.t)+'<div class="m">'+esc([r.h,r.src].filter(Boolean).join(' · '))+'</div></td><td>'+esc(r.commune)+'</td><td>'+esc(r.age)+'</td><td>'+esc(r.theme)+'</td><td>'+esc(r.fil)+'</td></tr>'}).join('')+'</table>':'<p>Aucune.</p>');
     b+='<h2>Demandes connexes ('+S.d.length+')</h2>'+(S.d.length?'<table><tr><th>Éch.</th><th>Type</th><th>Note</th></tr>'+S.d.map(function(r){return '<tr><td>'+esc(r.ech||'')+'</td><td>'+esc(r.type)+'</td><td>'+esc(r.note)+'</td></tr>'}).join('')+'</table>':'<p>Aucune.</p>');
     dlWord('CR_'+tag()+'.doc','Escale Cap 47',b);
+  });
+  // ---- Import d'une sauvegarde (CSV ou JSON exportés par ces pages) : fusion sans doublon ----
+  var IMPCNT=[['arrets','Personnes arrêtées'],['echanges','Échanges approfondis'],['cartes','Cartes postales'],['forum','Inscriptions au forum'],['radio','Passages à la radio'],['autor','Autorisations signées']];
+  function parseCSV(t){
+    t=t.replace(/^﻿/,'');
+    var first=t.split(/\r?\n/)[0]||'', sep=(first.split(';').length>=first.split(',').length)?';':',';
+    var rows=[],row=[],cur='',q=false;
+    for(var i=0;i<t.length;i++){
+      var c=t.charAt(i);
+      if(q){if(c==='"'){if(t.charAt(i+1)==='"'){cur+='"';i++}else q=false}else cur+=c}
+      else if(c==='"')q=true;
+      else if(c===sep){row.push(cur);cur=''}
+      else if(c==='\n'){row.push(cur);rows.push(row);row=[];cur=''}
+      else if(c!=='\r')cur+=c;
+    }
+    if(cur!==''||row.length){row.push(cur);rows.push(row)}
+    return rows;
+  }
+  function unq(s){s=String(s==null?'':s);return /^'[=+\-@\t\r]/.test(s)?s.slice(1):s}
+  function lastNum(s){var m=/(\d+)\s*$/.exec(String(s||''));return m?parseInt(m[1],10):0}
+  function frIso(s){var m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(s||'').trim());return m?m[3]+'-'+pad(+m[2])+'-'+pad(+m[1]):''}
+  function readImport(text,name){
+    var inc={lieu:'',date:'',poste:'',v:[],d:[],c:{},ech:0};
+    if(/\.json$/i.test(name)||/^\s*[{\[]/.test(text)){
+      var x=JSON.parse(text); if(!x||typeof x!=='object')throw 0;
+      inc.lieu=String(x.lieu||'');inc.poste=String(x.poste||'').slice(0,10);inc.date=/^\d{4}-\d{2}-\d{2}$/.test(x.date||'')?x.date:'';
+      (Array.isArray(x.v)?x.v:[]).forEach(function(r){if(r&&r.t)inc.v.push({ech:parseInt(r.ech,10)||0,h:String(r.h||''),t:String(r.t),commune:String(r.commune||''),age:String(r.age||''),theme:String(r.theme||''),fil:String(r.fil||''),src:String(r.src||'')})});
+      (Array.isArray(x.d)?x.d:[]).forEach(function(r){if(r&&r.note)inc.d.push({ech:parseInt(r.ech,10)||0,h:String(r.h||''),type:String(r.type||'Demande'),note:String(r.note)})});
+      IMPCNT.forEach(function(k){var n=parseInt(x.c&&x.c[k[0]],10);if(n>0)inc.c[k[0]]=n});
+      return inc;
+    }
+    var rows=parseCSV(text); if(rows.length<2)throw 0;
+    var H=rows[0].map(function(h){return String(h).trim()}), ix=function(n){return H.indexOf(n)};
+    if(ix('Type')<0||ix('Texte')<0)throw 0;
+    function g(r,n){var i=ix(n);return i<0?'':unq(r[i]).trim()}
+    rows.slice(1).forEach(function(r){
+      if(r.join('').trim()==='')return;
+      var type=g(r,'Type'), t=g(r,'Texte');
+      if(!inc.lieu)inc.lieu=g(r,'Lieu'); if(!inc.date)inc.date=frIso(g(r,'Date')); if(!inc.poste)inc.poste=g(r,'Poste').slice(0,10);
+      if(type==='Compteur'){IMPCNT.forEach(function(k){if(k[1]===t){var n=parseInt(g(r,'Nombre'),10);if(n>0)inc.c[k[0]]=n}});return}
+      if(!t)return;
+      var e=lastNum(g(r,'N° échange'));
+      if(type==='Phrase')inc.v.push({ech:e,h:g(r,'Heure'),t:t,commune:g(r,'Commune'),age:g(r,"Tranche d'âge"),theme:g(r,'Thème'),fil:g(r,'Fil rouge'),src:g(r,'Recueillie')});
+      else inc.d.push({ech:e,h:g(r,'Heure'),type:type||'Demande',note:t});
+    });
+    return inc;
+  }
+  // Fusion dans S (jamais de suppression ; un compteur ne diminue pas) ; renvoie les nombres pour le message
+  function mergeImport(S,inc){
+    var seen={},n=0,res={v:0,d:0,dup:0,c:0};
+    function key(k,r){return k+'|'+(r.type||'')+'|'+(r.t||r.note)+'|'+(r.h||'')+'|'+(r.ech||0)}
+    S.v.forEach(function(r){seen[key('v',r)]=1}); S.d.forEach(function(r){seen[key('d',r)]=1});
+    var empty=!S.v.length&&!S.d.length&&IMPCNT.every(function(k){return !S.c[k[0]]});
+    inc.v.forEach(function(r){var k=key('v',r);if(seen[k]){res.dup++;return}seen[k]=1;S.v.push({id:String(Date.now())+'-i'+(n++),ech:r.ech,h:r.h,t:r.t,commune:r.commune,age:r.age,theme:r.theme,fil:r.fil,src:r.src});res.v++;if(r.ech>=S.ech)S.ech=r.ech+1});
+    inc.d.forEach(function(r){var k=key('d',r);if(seen[k]){res.dup++;return}seen[k]=1;S.d.push({id:String(Date.now())+'-i'+(n++),ech:r.ech,h:r.h,type:r.type,note:r.note});res.d++;if(r.ech>=S.ech)S.ech=r.ech+1});
+    IMPCNT.forEach(function(k){var v=inc.c[k[0]];if(v>(S.c[k[0]]||0)){S.c[k[0]]=v;res.c++}});
+    if(!S.lieu&&inc.lieu)S.lieu=inc.lieu; if(!S.poste&&inc.poste)S.poste=inc.poste; if(empty&&inc.date)S.date=inc.date;
+    return res;
+  }
+  function impMsg(r){return r.v+' phrase(s)/réponse(s) et '+r.d+' demande(s) ajoutées, '+r.dup+' doublon(s) ignoré(s), '+r.c+' compteur(s) relevé(s).'}
+  $('imp').addEventListener('click',function(){$('impf').click()});
+  $('impf').addEventListener('change',function(){
+    var f=this.files[0],inp=this;if(!f)return;
+    var rd=new FileReader();
+    rd.onload=function(){
+      var inc;try{inc=readImport(String(rd.result),f.name)}catch(e){alert("Fichier non reconnu : choisis un CSV ou un JSON exporté depuis ces pages.");return}
+      if(!confirm("Ajouter le contenu de « "+f.name+" » à cet appareil ?\nRien n'est supprimé ni remplacé ; les lignes déjà présentes sont ignorées."))return;
+      var r=mergeImport(S,inc);save();render();
+      $('lieu').value=S.lieu;$('date').value=S.date;$('poste').value=S.poste;
+      alert(impMsg(r));
+    };
+    rd.readAsText(f);inp.value='';
   });
   $('json').addEventListener('click',function(){download('sauvegarde_escale_'+tag()+'.json',JSON.stringify(S,null,1),'application/json')});
   $('enext').addEventListener('click',function(){S.ech+=1;save();render()});
