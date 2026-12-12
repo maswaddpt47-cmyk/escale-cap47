@@ -24,6 +24,9 @@
   .full{grid-column:1/-1}
   button{font:inherit;padding:10px 14px;border-radius:6px;border:1px solid var(--c1);background:var(--c1);color:#fff;cursor:pointer}
   button.sec{background:#fff;color:var(--c1)}
+  button.ed{background:#fff;color:var(--c1,#197D89);border-color:var(--c1,#197D89);padding:4px 10px;font-size:13px}
+  ul.items textarea.edt{width:100%;min-height:70px}
+  ul.items li .bt{display:flex;flex-direction:column;gap:6px}
   button.del{background:#fff;color:var(--ko);border-color:var(--ko);padding:4px 10px;font-size:13px}
   .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
   .cnts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
@@ -149,13 +152,25 @@
     }).join('');
   }
   function meta(r){return [r.ech?'éch. '+r.ech:'',r.h,r.commune,r.age,r.theme,r.fil,r.src].filter(Boolean).join(' · ')}
+  var editing=null; // {k:'v'|'d', id}
+  function isEd(k,r){return editing&&editing.k===k&&editing.id===r.id}
+  function btns(k,r){
+    return isEd(k,r)
+      ?'<div class="bt"><button class="sv">Enregistrer</button><button class="ed cn">Annuler</button></div>'
+      :'<div class="bt"><button class="ed" data-ek="'+k+'" data-ei="'+esc(r.id)+'">Modifier</button><button class="del" data-'+k+'="'+esc(r.id)+'">Suppr.</button></div>';
+  }
   function renderLists(){
     $('vlist').innerHTML=S.v.slice().reverse().map(function(r){
-      return '<li><div>« '+esc(r.t)+' »<span class="meta">'+esc(meta(r))+'</span></div><button class="del" data-v="'+esc(r.id)+'">Suppr.</button></li>';
+      return '<li>'+(isEd('v',r)
+        ?'<div><textarea class="edt" id="edt" aria-label="Corriger la phrase">'+esc(r.t)+'</textarea></div>'
+        :'<div>« '+esc(r.t)+' »<span class="meta">'+esc(meta(r))+'</span></div>')+btns('v',r)+'</li>';
     }).join('');
     $('dlist').innerHTML=S.d.slice().reverse().map(function(r){
-      return '<li><div><b>'+esc(r.type)+'</b> — '+esc(r.note)+'<span class="meta">'+esc((r.ech?'éch. '+r.ech+' · ':'')+r.h)+'</span></div><button class="del" data-d="'+esc(r.id)+'">Suppr.</button></li>';
+      return '<li>'+(isEd('d',r)
+        ?'<div><b>'+esc(r.type)+'</b><textarea class="edt" id="edt" aria-label="Corriger la note">'+esc(r.note)+'</textarea></div>'
+        :'<div><b>'+esc(r.type)+'</b> — '+esc(r.note)+'<span class="meta">'+esc((r.ech?'éch. '+r.ech+' · ':'')+r.h)+'</span></div>')+btns('d',r)+'</li>';
     }).join('');
+    if(editing&&$('edt'))$('edt').focus();
   }
   function bilan(){
     var L=['Escale Cap 47 — '+(S.lieu||'(lieu non renseigné)')+' — '+(frDate(S.date)||'(date non renseignée)')+(S.poste?' — poste '+S.poste:'')];
@@ -193,9 +208,21 @@
     S.d.push({id:String(Date.now()),ech:S.ech,h:now(),type:$('dt').value,note:n});save();$('dn').value='';render();
   });
   document.addEventListener('click',function(e){
+    var m=e.target.closest('button.ed,button.sv');
+    if(m){
+      if(m.classList.contains('cn')){editing=null;render();return}
+      if(m.classList.contains('sv')){
+        var t=$('edt').value.trim();if(!t){$('edt').focus();return}
+        var list=editing.k==='v'?S.v:S.d, f=editing.k==='v'?'t':'note';
+        list.forEach(function(r){if(r.id===editing.id)r[f]=t});
+        editing=null;save();render();return;
+      }
+      editing={k:m.getAttribute('data-ek'),id:m.getAttribute('data-ei')};render();return;
+    }
     var b=e.target.closest('button.del');if(!b)return;
     var v=b.getAttribute('data-v'),d=b.getAttribute('data-d');
     if(!confirm('Supprimer cette ligne ?'))return;
+    editing=null;
     if(v)S.v=S.v.filter(function(r){return r.id!==v});
     if(d)S.d=S.d.filter(function(r){return r.id!==d});
     save();render();

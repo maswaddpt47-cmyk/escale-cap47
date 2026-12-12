@@ -10,4 +10,5 @@ pages Cap 47 depuis `suivi-accompagnements`.
 - Publication : voir « Acquis vérifiés ».
 
 ## Acquis vérifiés
+- 12/12/2026 : bouton « Modifier » (correction du texte, annulable) sur les phrases et demandes du compte rendu et sur les réponses de la page des questions ; essai navigateur à 390 px, données fictives, sans débordement.
 - Pages reprises telles quelles (historique détaillé dans `suivi-accompagnements`).
