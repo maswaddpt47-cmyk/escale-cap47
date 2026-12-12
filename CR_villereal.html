@@ -109,6 +109,7 @@
     <button id="copy">Copier le bilan</button>
     <button id="mail" class="sec">Envoyer par mail à Cap 47</button>
     <button id="word" class="sec">Document Word</button>
+    <button id="synth" class="sec">Synthèse Word</button>
     <button id="csv" class="sec">Exporter en CSV</button>
     <button id="json" class="sec">Sauvegarde JSON</button>
     <button id="imp" class="sec">Importer une sauvegarde</button><input type="file" id="impf" accept=".csv,.json,text/csv,application/json" hidden>
@@ -326,6 +327,40 @@ function wordDoc(title,body){var h='<html xmlns:o="urn:schemas-microsoft-com:off
       alert(impMsg(r));
     };
     rd.readAsText(f);inp.value='';
+  });
+
+  // ---- Synthèse Word : tableau « Thématiques abordées » prérempli à partir des phrases et réponses ----
+  var SYN=['Habiter','Travailler','Se déplacer','Produire et nous nourrir','Prendre soin','Préserver','Apprendre','Vivre ensemble','Autres sujets (numérique, à changer, à inventer, divers)'];
+  var QTHEME=[['vous vous voyez vivre ici',0],['vos enfants ou petits-enfants',0],['pour vous déplacer',2],['le marché de votre commune',3],['dans votre assiette',3],['un jeune qui grandit',1],['quel métier manquera',1],['comment aimeriez-vous vieillir',4],['crée du lien',7],['une chose à préserver',5],['le numérique',8],['sans écran',8],['une chose à changer',8],['une chose à inventer',8]];
+  var GTHEME={'Habiter, se déplacer':0,'Produire, se nourrir':3,'Travailler, apprendre':1,'Prendre soin, vivre ensemble':4,'Numérique':8};
+  function synTheme(r){
+    var q=(String(r.t).split(' → ')[0]||'').toLowerCase(),i;
+    for(i=0;i<QTHEME.length;i++)if(q.indexOf(QTHEME[i][0])>=0)return QTHEME[i][1];
+    if(/école|apprend|formation|scolar/.test(q))return 6;
+    if(r.theme&&GTHEME.hasOwnProperty(r.theme))return GTHEME[r.theme];
+    if(r.fil==='À préserver')return 5;
+    return 8;
+  }
+  function synAnswer(r){var a=String(r.t),k=a.indexOf(' → ');return k>=0?a.slice(k+3):a}
+  $('synth').addEventListener('click',function(){
+    var g=SYN.map(function(){return []});
+    S.v.forEach(function(r){g[synTheme(r)].push(r)});
+    var td='<td style="vertical-align:top;width:40%">';
+    var rows=SYN.map(function(name,i){
+      var L=g[i].filter(function(r){return synAnswer(r).trim().length>=12}).sort(function(a,b){return synAnswer(b).length-synAnswer(a).length}).slice(0,6);
+      var more=g[i].length-L.length;
+      return '<tr><td style="vertical-align:top;background:#F2F2F2;width:20%"><b>'+esc(name)+'</b></td>'+td+'<i>À rédiger</i><div class="m">'+g[i].length+' réponse(s) enregistrée(s)</div></td>'+td+
+        (L.length?L.map(function(r){return '<p style="margin:0 0 4pt"><i>« '+esc(synAnswer(r))+' »</i> <span class="m">('+esc([r.commune,r.age].filter(Boolean).join(', '))+')</span></p>'}).join(''):'<i>Aucun verbatim retenu</i>')+
+        (more>0?'<div class="m">+ '+more+' autre(s) réponse(s) non reprise(s) ici</div>':'')+'</td></tr>';
+    }).join('');
+    var rank=SYN.map(function(n,i){return [n,g[i].length]}).filter(function(x){return x[1]>0}).sort(function(a,b){return b[1]-a[1]}).slice(0,3);
+    var b='<h1>Compte rendu « Escale Cap 47 »</h1><p class="sub">'+esc(S.lieu||'(lieu non renseigné)')+' · '+esc(frDate(S.date))+(S.poste?' · poste '+esc(S.poste):'')+(S.anim?' · Équipe d\'animation : '+esc(S.anim):'')+'</p>';
+    b+='<h2>Les participants</h2><table><tr><th>Indicateur</th><th>Nombre</th></tr>'+CNT.map(function(k){return '<tr><td>'+esc(k[1])+'</td><td>'+S.c[k[0]]+'</td></tr>'}).join('')+'</table>';
+    b+='<h2>Thématiques abordées</h2><p class="m">Synthèse préremplie par l\'application : les idées principales sont à rédiger, les verbatims sont les réponses les plus développées de chaque thème.</p>';
+    b+='<table><tr><th style="width:20%">Thématiques</th><th style="width:40%">Idées principales</th><th style="width:40%">Verbatims marquants</th></tr>'+rows+'</table>';
+    b+='<h2>Participation</h2><p><b>Les 3 sujets qui sont le plus revenus</b> (thèmes comptant le plus de réponses enregistrées) : '+(rank.length?rank.map(function(x){return esc(x[0])+' ('+x[1]+')'}).join(' ; '):'aucune réponse')+'.</p><p><b>Les sujets inattendus, hors des huit thématiques :</b> <i>à rédiger</i></p>';
+    b+='<h2>Retour sur le dispositif</h2><p><b>Ce qui a bien fonctionné :</b> <i>à rédiger</i></p><p><b>Ce qui est à améliorer pour les prochaines escales :</b> <i>à rédiger</i></p>';
+    dlWord('Synthese_'+tag()+'.doc','Compte rendu Escale Cap 47',b);
   });
   $('json').addEventListener('click',function(){download('sauvegarde_escale_'+tag()+'.json',JSON.stringify(S,null,1),'application/json')});
   $('enext').addEventListener('click',function(){S.ech+=1;save();render()});
